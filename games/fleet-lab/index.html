@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多机器人调度实验室</title>
+<style>
+:root{--font-size-base:15px;--foreground:#142945;--muted-foreground:#576b83;--border:#cfdae6;--muted:#e8eff7;--background:#fff;--destructive:#bd2446;--viz-series-1:#0079de;--viz-series-2:#e5511a;--viz-series-3:#00826f;--viz-series-4:#9243d3;--viz-series-5:#c72678;--viz-series-6:#8e6900;accent-color:#135ade}
+*{box-sizing:border-box}
+body{margin:0;background:#ebf1f7;padding:clamp(8px,3vh,32px) 10px;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1110px;margin:auto;padding:clamp(13px,2.3vw,30px);background:white;border-radius:20px;box-shadow:0 10px 32px #1026460c}
+h2{margin:0;font-size:clamp(21px,3vw,28px)}
+.viz-row,.viz-controls,.form-label,.form-check{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.viz-controls,.form-label:has(select){flex:1}
+.viz-controls select{flex:1}
+.form-check{gap:4px}
+input,select,button{font:inherit;color:inherit;cursor:pointer;margin:0}
+.btn,select,.form-control{border:1px solid var(--border);background:white;padding:7px 10px;border-radius:9px}
+.btn:hover{background:#eef6ff}
+.btn.btn-primary,.btn[aria-pressed=true]{background:#145ad9;border-color:#145ad9;color:white}
+.btn:disabled{opacity:.55}
+.text-small{font-size:13px}.text-muted{color:var(--muted-foreground)}.text-destructive{color:var(--destructive)}
+.fl-metrics>div{padding:10px;border-radius:10px;background:#f2f6fb}.tabular-nums{font-weight:650;font-variant-numeric:tabular-nums}.fl-metrics .tabular-nums{font-size:19px}
+#fl-clock,#fl-seed{margin-left:auto}
+#fl-status{border-left:3px solid #2770ec;padding-left:10px}
+#fl-legend{justify-content:center}
+@media(min-width:990px){
+main #fleet-lab{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px 30px;align-items:center}
+#fleet-lab .fl-heading{grid-column:1/-1;border-bottom:1px solid var(--border);padding-bottom:18px}
+#fleet-lab>.fl-map{grid-column:1;grid-row:2/10;align-self:start}
+#fleet-lab>#fl-legend{grid-column:1;grid-row:10}
+#fleet-lab>:not(.fl-heading,.fl-map,#fl-legend){grid-column:2}
+}
+</style></head><body><main><div id="fleet-lab">
+  <div class="fl-heading"><h2>多机器人调度实验室</h2><span class="text-small text-muted">01 / 协作与冲突</span></div>
+  <div class="viz-controls">
+    <label class="form-label">地图<select class="form-select" id="fl-scene"><option value="gate">单门通道</option><option value="double">双门通道</option><option value="racks">交错货架</option></select></label>
+    <label class="form-label">机器人<select class="form-select" id="fl-count"><option value="2">2 台</option><option value="4">4 台</option><option value="6" selected>6 台</option></select></label>
+  </div>
+  <div class="viz-row">
+    <button class="btn" id="fl-new" type="button">换一批任务</button>
+    <label class="form-check"><input class="form-check-input" id="fl-edit" type="checkbox"><span class="form-check-label">编辑障碍</span></label>
+    <label class="form-check"><input class="form-check-input" id="fl-routes" type="checkbox" checked><span class="form-check-label">显示路线</span></label>
+  </div>
+  <div class="fl-editor" id="fl-editor" hidden>
+    <div class="viz-row"><label class="form-label" for="fl-cell">格号（1–160）</label><input class="form-control" id="fl-cell" type="number" min="1" max="160" value="73"><button type="button" class="btn" id="fl-toggle">切换障碍</button><button type="button" class="btn" id="fl-restore">还原地图</button></div>
+  </div>
+  <div class="viz-row" role="group" aria-label="调度策略">
+    <button type="button" class="btn" id="fl-coop" aria-pressed="true">协调通行</button>
+    <button type="button" class="btn" id="fl-solo" aria-pressed="false">独立最短路</button>
+    <span class="text-small text-muted" id="fl-seed">任务种子 1</span>
+  </div>
+  <div class="fl-map"><canvas id="fl-canvas" role="img" aria-label="16 列、10 行的机器人路线图。实心圆为机器人，空心方框为对应终点，实心方块为障碍。">机器人地图</canvas></div>
+  <div class="viz-row text-small" id="fl-legend" aria-label="机器人与目标图例"></div>
+  <div class="fl-metrics">
+    <div><span class="text-small text-muted">计划完成时间</span><div class="tabular-nums" id="fl-duration">—</div></div>
+    <div><span class="text-small text-muted">主动等待</span><div class="tabular-nums" id="fl-waits">—</div></div>
+    <div><span class="text-small text-muted">冲突事件</span><div class="tabular-nums" id="fl-conflicts">—</div></div>
+  </div>
+  <div class="fl-playback">
+    <div class="viz-row"><button type="button" class="btn btn-primary" id="fl-play">开始运行</button><label class="form-label" for="fl-speed">速度</label><select class="form-select" id="fl-speed" aria-label="播放速度"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select><output class="tabular-nums" id="fl-clock" for="fl-time">0 / 0 步</output></div>
+    <input class="form-range" id="fl-time" type="range" min="0" max="30" value="0" step="0.05" aria-label="拖动查看任意时刻">
+  </div>
+  <div class="text-small" id="fl-status" aria-live="polite"></div>
+  <div class="text-small text-destructive" id="fl-error" role="alert" hidden></div>
+</div>
+<style>
+#fleet-lab {display:flex;flex-direction:column;gap:calc(var(--font-size-base)*.8);color:var(--foreground)}
+#fleet-lab .fl-heading {display:flex;flex-wrap:wrap;align-items:baseline;gap:calc(var(--font-size-base)*.7);padding-right:90px}
+#fleet-lab .fl-map {width:100%;min-width:0}
+#fleet-lab canvas {display:block;width:100%;height:auto;aspect-ratio:16/10;touch-action:pan-y}
+#fleet-lab .fl-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(var(--font-size-base)*.7)}
+#fleet-lab .fl-metrics>div {display:flex;flex-direction:column;gap:calc(var(--font-size-base)*.25)}
+#fleet-lab .fl-playback {display:flex;flex-direction:column;gap:calc(var(--font-size-base)*.5)}
+#fleet-lab .fl-swatch {display:inline-block;width:calc(var(--font-size-base)*.7);height:calc(var(--font-size-base)*.7);border-radius:50%}
+#fleet-lab .fl-key {display:inline-flex;align-items:center;gap:calc(var(--font-size-base)*.25)}
+#fleet-lab [hidden] {display:none!important}
+#fleet-lab .fl-editor .viz-row {align-items:center}
+</style>
+<script>
+/* Deterministic, dependency-free planning for discrete unit-speed grid robots. */
+(function (scope) {
+  'use strict';
+  const INF = 1000000;
+  function rng(seed) {
+    let a = seed >>> 0;
+    return () => { a += 0x6D2B79F5; let t = Math.imul(a ^ a >>> 15, 1 | a); t ^= t + Math.imul(t ^ t >>> 7, 61 | t); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+  function shuffle(a, random) {
+    a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a;
+  }
+  function neighbors(cell, w, h) {
+    const x = cell % w, y = Math.floor(cell / w), out = [];
+    if (x < w - 1) out.push(cell + 1);
+    if (y < h - 1) out.push(cell + w);
+    if (x > 0) out.push(cell - 1);
+    if (y > 0) out.push(cell - w);
+    return out;
+  }
+  function distances(grid, source) {
+    const d = new Int32Array(grid.w * grid.h).fill(-1), q = [source];
+    if (grid.walls.has(source)) return d;
+    d[source] = 0;
+    for (let k = 0; k < q.length; k++) for (const v of neighbors(q[k], grid.w, grid.h)) {
+      if (!grid.walls.has(v) && d[v] < 0) { d[v] = d[q[k]] + 1; q.push(v); }
+    }
+    return d;
+  }
+  // Hungarian algorithm: minimum total static shortest-path distance, O(n^3).
+  function assignment(cost) {
+    const n = cost.length, u = Array(n + 1).fill(0), v = Array(n + 1).fill(0), p = Array(n + 1).fill(0), way = Array(n + 1).fill(0);
+    for (let i = 1; i <= n; i++) {
+      p[0] = i; let j0 = 0; const min = Array(n + 1).fill(Infinity), used = Array(n + 1).fill(false);
+      do {
+        used[j0] = true; const i0 = p[j0]; let delta = Infinity, j1 = 0;
+        for (let j = 1; j <= n; j++) if (!used[j]) {
+          const cur = cost[i0 - 1][j - 1] - u[i0] - v[j];
+          if (cur < min[j]) { min[j] = cur; way[j] = j0; }
+          if (min[j] < delta) { delta = min[j]; j1 = j; }
+        }
+        for (let j = 0; j <= n; j++) { if (used[j]) { u[p[j]] += delta; v[j] -= delta; } else min[j] -= delta; }
+        j0 = j1;
+      } while (p[j0] !== 0);
+      do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0 !== 0);
+    }
+    const result = Array(n); for (let j = 1; j <= n; j++) result[p[j] - 1] = j - 1; return result;
+  }
+  class Heap {
+    constructor() { this.a = []; this.seq = 0; }
+    less(a, b) { return a.f < b.f || (a.f === b.f && (a.h < b.h || (a.h === b.h && a.seq < b.seq))); }
+    push(x) {
+      x.seq = this.seq++; const a = this.a; a.push(x); let i = a.length - 1;
+      while (i > 0) { const p = (i - 1) >> 1; if (!this.less(a[i], a[p])) break; [a[p], a[i]] = [a[i], a[p]]; i = p; }
+    }
+    pop() {
+      const a = this.a, out = a[0], tail = a.pop(); if (!a.length) return out; a[0] = tail; let i = 0;
+      while (true) { let k = i, l = i * 2 + 1, r = l + 1; if (l < a.length && this.less(a[l], a[k])) k = l; if (r < a.length && this.less(a[r], a[k])) k = r; if (i === k) break; [a[k], a[i]] = [a[i], a[k]]; i = k; } return out;
+    }
+  }
+  function pos(path, t) { return path[Math.min(t, path.length - 1)]; }
+  function shortest(grid, start, goal, d) {
+    if (d[start] < 0) return null; const path = [start]; let at = start;
+    while (at !== goal) { at = neighbors(at, grid.w, grid.h).find(v => d[v] === d[at] - 1); path.push(at); } return path;
+  }
+  function spaceTime(grid, start, goal, d, reserved, horizon) {
+    if (d[start] < 0 || reserved.some(p => p[0] === start)) return null;
+    // The destination stays occupied forever after arrival. A later visit by a
+    // previously planned robot must occur before this robot can finish there.
+    if (reserved.some(p => p[p.length - 1] === goal)) return null;
+    let lastGoalVisit = -1;
+    for (const p of reserved) for (let t = 0; t < p.length; t++) if (p[t] === goal) lastGoalVisit = Math.max(t, lastGoalVisit);
+    const size = grid.w * grid.h, seen = new Uint8Array((horizon + 1) * size), parent = new Int32Array((horizon + 1) * size).fill(-1), open = new Heap();
+    open.push({ cell: start, t: 0, f: d[start], h: d[start] }); seen[start] = 1;
+    while (open.a.length) {
+      const cur = open.pop(); const key = cur.t * size + cur.cell;
+      if (cur.cell === goal && cur.t > lastGoalVisit) {
+        const path = []; for (let k = key; k >= 0; k = parent[k]) path.push(k % size); return path.reverse();
+      }
+      if (cur.t >= horizon) continue;
+      for (const next of [...neighbors(cur.cell, grid.w, grid.h), cur.cell]) {
+        if (grid.walls.has(next) || d[next] < 0 || cur.t + 1 + d[next] > horizon) continue;
+        const t = cur.t + 1, nk = t * size + next; if (seen[nk]) continue;
+        if (reserved.some(p => pos(p, t) === next || (pos(p, t - 1) === next && pos(p, t) === cur.cell))) continue;
+        seen[nk] = 1; parent[nk] = key; open.push({ cell: next, t, f: t + d[next], h: d[next] });
+      }
+    }
+    return null;
+  }
+  // Independent validator: checks geometry, endpoints, vertex and edge conflicts.
+  function validate(grid, starts, goals, paths) {
+    if (!paths || paths.length !== starts.length || paths.some(p => !p || !p.length)) return { valid: false, errors: ['missing-path'], conflicts: [] };
+    const errors = [], conflicts = [], end = Math.max(...paths.map(p => p.length - 1));
+    paths.forEach((p, i) => {
+      if (p[0] !== starts[i] || p[p.length - 1] !== goals[i]) errors.push('endpoint:' + i);
+      for (let t = 0; t < p.length; t++) {
+        const c = p[t]; if (!Number.isInteger(c) || c < 0 || c >= grid.w * grid.h || grid.walls.has(c)) errors.push('blocked:' + i + ':' + t);
+        if (t && Math.abs(c % grid.w - p[t - 1] % grid.w) + Math.abs(Math.floor(c / grid.w) - Math.floor(p[t - 1] / grid.w)) > 1) errors.push('jump:' + i + ':' + t);
+      }
+    });
+    for (let t = 0; t <= end; t++) for (let i = 0; i < paths.length; i++) for (let j = i + 1; j < paths.length; j++) {
+      const a = pos(paths[i], t), b = pos(paths[j], t);
+      if (a === b) conflicts.push({ t, i, j, cell: a, type: 'vertex' });
+      else if (t && a === pos(paths[j], t - 1) && b === pos(paths[i], t - 1)) conflicts.push({ t, i, j, cell: a, other: b, type: 'edge' });
+    }
+    return { valid: errors.length === 0 && conflicts.length === 0, errors, conflicts };
+  }
+  function metrics(paths) {
+    let moves = 0, waits = 0; for (const p of paths) for (let t = 1; t < p.length; t++) p[t] === p[t - 1] ? waits++ : moves++;
+    return { makespan: Math.max(...paths.map(p => p.length - 1)), totalTime: paths.reduce((s, p) => s + p.length - 1, 0), moves, waits };
+  }
+  function plan(grid, starts, tasks, options = {}) {
+    if (!starts.length || starts.length !== tasks.length || new Set(starts).size !== starts.length || new Set(tasks).size !== tasks.length || [...starts, ...tasks].some(c => !Number.isInteger(c) || c < 0 || c >= grid.w * grid.h || grid.walls.has(c))) return { error: 'invalid' };
+    const dists = tasks.map(t => distances(grid, t)), cost = starts.map(s => dists.map(d => d[s] < 0 ? INF : d[s]));
+    const match = assignment(cost); if (match.some((g, i) => cost[i][g] >= INF)) return { error: 'unreachable' };
+    const goals = match.map(g => tasks[g]), d = match.map(g => dists[g]);
+    const baseline = starts.map((s, i) => shortest(grid, s, goals[i], d[i]));
+    const baseCheck = validate(grid, starts, goals, baseline), baselineMetrics = metrics(baseline);
+    if (baseCheck.valid) return { goals, match, baseline, coordinated: baseline, baseCheck, check: baseCheck, baselineMetrics, coordinatedMetrics: baselineMetrics, attempts: 0, lowerBound: baselineMetrics.totalTime };
+    const ids = starts.map((_, i) => i), random = rng(options.seed || 17), orders = [], keys = new Set();
+    const add = order => { const k = order.join(','); if (!keys.has(k)) { keys.add(k); orders.push(order); } };
+    add(ids.slice().sort((a, b) => d[b][starts[b]] - d[a][starts[a]])); add(ids.slice().reverse()); add(ids);
+    for (let k = 0; k < 60; k++) add(shuffle(ids, random));
+    let best = null, bestMetric = null, tried = 0;
+    const horizon = options.horizon || grid.w * grid.h + 2 * starts.length;
+    for (const order of orders.slice(0, options.maxOrders || 20)) {
+      tried++; const paths = Array(starts.length), reserved = []; let success = true;
+      for (const i of order) { const p = spaceTime(grid, starts[i], goals[i], d[i], reserved, horizon); if (!p) { success = false; break; } paths[i] = p; reserved.push(p); }
+      if (success) {
+        const m = metrics(paths);
+        if (!best || m.makespan < bestMetric.makespan || (m.makespan === bestMetric.makespan && m.totalTime < bestMetric.totalTime)) { best = paths; bestMetric = m; }
+      }
+    }
+    const check = best ? validate(grid, starts, goals, best) : null;
+    if (check && !check.valid) throw new Error('Planner produced an invalid schedule');
+    return { goals, match, baseline, coordinated: best, baseCheck, check, baselineMetrics, coordinatedMetrics: bestMetric, attempts: tried, lowerBound: baselineMetrics.totalTime, error: best ? null : 'budget' };
+  }
+  function scene(kind = 'gate', count = 6, seed = 1) {
+    const w = 16, h = 10, walls = new Set();
+    if (kind === 'gate' || kind === 'double') for (let y = 0; y < h; y++) if (!(kind === 'gate' ? y === 4 : y === 2 || y === 7)) walls.add(y * w + 8);
+    if (kind === 'racks') for (const x of [5, 10]) for (let y = 0; y < h; y++) if (!(x === 5 ? y === 2 || y === 8 : y === 1 || y === 6)) walls.add(y * w + x);
+    const random = rng(seed), rows = seed === 1 ? [1, 2, 3, 6, 7, 8] : shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], random);
+    const targetRows = seed === 1 ? [8, 7, 6, 3, 2, 1] : shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], random);
+    return { grid: { w, h, walls }, starts: rows.slice(0, count).map(y => y * w + 1), tasks: targetRows.slice(0, count).map(y => y * w + 14) };
+  }
+  const api = { rng, shuffle, neighbors, distances, assignment, shortest, spaceTime, validate, metrics, plan, scene, pos };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else scope.FleetEngine = api;
+})(globalThis);
+
+</script>
+<script>
+(function () {
+  'use strict';
+  const root = document.getElementById('fleet-lab');
+  if (!root) return;
+  const E = globalThis.FleetEngine, $ = id => root.querySelector('#fl-' + id);
+  const canvas = $('canvas'), ctx = canvas.getContext('2d');
+  let kind = 'gate', count = 6, seed = 1, mode = 'coop', data, result, time = 0, playing = false, lastFrame = 0, version = 0, activeRobot = null;
+  let colors = [], palette = {}, canvasWidth = 0, canvasHeight = 0, busy = false, animationId = 0;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const names = ['A', 'B', 'C', 'D', 'E', 'F'];
+  function color(token) {
+    const probe = document.createElement('span'); probe.style.color = 'var(' + token + ')'; root.appendChild(probe); const value = getComputedStyle(probe).color; probe.remove(); return value;
+  }
+  function theme() {
+    colors = Array.from({ length: 6 }, (_, i) => color('--viz-series-' + (i + 1)));
+    palette = { foreground: color('--foreground'), muted: color('--muted-foreground'), border: color('--border'), surface: color('--muted'), background: color('--background'), danger: color('--destructive') };
+    draw();
+  }
+  function save() {
+    if (!window.openai?.setWidgetState || !data) return;
+    const selected = result && (mode === 'coop' ? result.coordinatedMetrics : result.baselineMetrics);
+    window.openai.setWidgetState({ modelContent: { experiment: '多机器人调度', map: kind, robots: count, seed, mode, metrics: selected || null, conflicts: result ? (mode === 'coop' ? result.check?.conflicts.length ?? null : result.baseCheck?.conflicts.length ?? null) : null }, privateContent: { version: 1, kind, count, seed, mode, walls: [...data.grid.walls], time, routes: $('routes').checked, speed: $('speed').value } }).catch(() => {});
+  }
+  function restore(state) {
+    const s = state?.privateContent;
+    if (!s || s.version !== 1 || !['gate', 'double', 'racks'].includes(s.kind) || ![2, 4, 6].includes(s.count)) return false;
+    kind = s.kind; count = s.count; seed = Number.isInteger(s.seed) && s.seed > 0 ? s.seed : 1; mode = s.mode === 'solo' ? 'solo' : 'coop';
+    data = E.scene(kind, count, seed);
+    if (Array.isArray(s.walls) && s.walls.length <= 160) data.grid.walls = new Set(s.walls.filter(c => Number.isInteger(c) && c >= 0 && c < 160 && !data.starts.includes(c) && !data.tasks.includes(c)));
+    $('scene').value = kind; $('count').value = String(count); $('routes').checked = s.routes !== false; $('speed').value = ['1', '2', '4'].includes(s.speed) ? s.speed : '2';
+    replan(false, Number.isFinite(s.time) ? Math.max(0, s.time) : 0); return true;
+  }
+  function stop() { playing = false; cancelAnimationFrame(animationId); animationId = 0; $('play').textContent = time >= duration() && duration() > 0 ? '重新播放' : '开始运行'; }
+  function paths() { return result ? mode === 'coop' ? result.coordinated : result.baseline : null; }
+  function duration() { const p = paths(); return p ? Math.max(...p.map(a => a.length - 1)) : 0; }
+  function update() {
+    $('coop').setAttribute('aria-pressed', String(mode === 'coop')); $('solo').setAttribute('aria-pressed', String(mode === 'solo'));
+    const m = mode === 'coop' ? result?.coordinatedMetrics : result?.baselineMetrics;
+    const checks = mode === 'coop' ? result?.check : result?.baseCheck;
+    $('duration').textContent = m ? m.makespan + ' 步' : '—'; $('waits').textContent = m ? m.waits + ' 步' : '—'; $('conflicts').textContent = checks ? checks.conflicts.length + ' 次' : '—';
+    $('conflicts').classList.toggle('text-destructive', Boolean(checks?.conflicts.length));
+    $('seed').textContent = '任务种子 ' + seed;
+    $('time').max = String(duration()); $('time').disabled = !paths() || busy; $('play').disabled = !paths() || busy;
+    $('legend').replaceChildren();
+    for (let i = 0; i < count; i++) {
+      const label = document.createElement('span'); label.className = 'fl-key';
+      const swatch = document.createElement('span'); swatch.className = 'fl-swatch'; swatch.style.backgroundColor = 'var(--viz-series-' + (i + 1) + ')'; swatch.setAttribute('aria-hidden', 'true');
+      label.append(swatch, document.createTextNode(names[i])); $('legend').appendChild(label);
+    }
+    const key = document.createElement('span'); key.textContent = '● 机器人　□ 目标　× 冲突'; key.className = 'text-muted'; $('legend').appendChild(key);
+    if (!busy) {
+      if (result?.error === 'unreachable') $('status').textContent = '任务不可达 · 请移除障碍或还原地图';
+      else if (result?.error === 'invalid') $('status').textContent = '端点无效 · 请还原地图';
+      else if (mode === 'coop' && !result?.coordinated) $('status').textContent = '搜索预算内未找到协调方案 · 可查看独立路线或调整障碍';
+      else if (mode === 'coop') $('status').textContent = '已校验全程无冲突 · ' + (result?.attempts || 0) + ' 种优先顺序 · 不保证全局最优';
+      else $('status').textContent = '对照实验 · 相同任务分配 · 冲突按每对机器人、每个时刻计数';
+    }
+    clock(); draw();
+  }
+  function clock() { $('time').value = String(time); $('clock').textContent = Math.floor(time) + ' / ' + duration() + ' 步'; }
+  function replan(persist = true, restoredTime = 0) {
+    stop(); time = 0; result = null; activeRobot = null; busy = true;
+    const ticket = ++version; $('status').textContent = '正在分配任务并规划通行…'; $('error').hidden = true; update();
+    setTimeout(() => {
+      if (ticket !== version) return;
+      try {
+        result = E.plan(data.grid, data.starts, data.tasks, { seed, maxOrders: 20 });
+        busy = false; time = Math.min(restoredTime, duration()); update(); if (persist) save();
+      } catch (err) {
+        busy = false; result = null; update(); $('error').hidden = false; $('error').textContent = '规划失败，请还原地图后重试。';
+        console.error(err);
+      }
+    }, 20);
+  }
+  function fresh() { data = E.scene(kind, count, seed); replan(); }
+  function resize() {
+    canvasWidth = canvas.getBoundingClientRect().width; if (!canvasWidth) return;
+    canvasHeight = canvasWidth * 10 / 16; const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(canvasWidth * dpr); canvas.height = Math.round(canvasHeight * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); draw();
+  }
+  function xy(cell) { const s = canvasWidth / data.grid.w; return [(cell % data.grid.w + .5) * s, (Math.floor(cell / data.grid.w) + .5) * s]; }
+  function draw() {
+    if (!data || !canvasWidth || !palette.foreground) return;
+    const s = canvasWidth / data.grid.w, p = paths(), end = duration(), tick = Math.min(Math.floor(time), end), frac = reducedMotion.matches ? 0 : time - tick;
+    ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+    ctx.strokeStyle = palette.border; ctx.lineWidth = .6; ctx.globalAlpha = .65; ctx.beginPath();
+    for (let x = 0; x <= 16; x++) { ctx.moveTo(x * s, 0); ctx.lineTo(x * s, canvasHeight); }
+    for (let y = 0; y <= 10; y++) { ctx.moveTo(0, y * s); ctx.lineTo(canvasWidth, y * s); } ctx.stroke(); ctx.globalAlpha = 1;
+    for (const cell of data.grid.walls) {
+      const [x, y] = xy(cell); ctx.fillStyle = palette.muted; ctx.globalAlpha = .30; ctx.fillRect(x - s * .46, y - s * .46, s * .92, s * .92); ctx.globalAlpha = 1;
+      ctx.strokeStyle = palette.muted; ctx.globalAlpha = .28; ctx.beginPath(); ctx.moveTo(x - s * .3, y + s * .3); ctx.lineTo(x + s * .3, y - s * .3); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    if (p && $('routes').checked) p.forEach((route, i) => {
+      ctx.strokeStyle = colors[i]; ctx.lineWidth = activeRobot === i ? 3 : 1.5; ctx.globalAlpha = activeRobot === null || activeRobot === i ? .40 : .1; ctx.lineJoin = 'round';
+      ctx.beginPath(); route.forEach((c, j) => { const [x, y] = xy(c); j ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); ctx.globalAlpha = 1;
+    });
+    ctx.font = getComputedStyle(root).font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const goalCells = result?.goals || data.tasks;
+    goalCells.forEach((c, i) => {
+      const [x, y] = xy(c); ctx.strokeStyle = colors[i]; ctx.lineWidth = 1.5; ctx.setLineDash([3, 2]); ctx.strokeRect(x - s * .32, y - s * .32, s * .64, s * .64); ctx.setLineDash([]);
+      ctx.fillStyle = palette.foreground; ctx.fillText(result?.goals ? names[i] : '·', x, y);
+    });
+    data.starts.forEach((c, i) => {
+      const route = p?.[i], a = route ? E.pos(route, tick) : c, b = route ? E.pos(route, tick + 1) : c;
+      const [x1, y1] = xy(a), [x2, y2] = xy(b), x = x1 + (x2 - x1) * frac, y = y1 + (y2 - y1) * frac;
+      ctx.globalAlpha = activeRobot === null || activeRobot === i ? 1 : .38;
+      ctx.fillStyle = palette.background; ctx.beginPath(); ctx.arc(x, y, s * .38, 0, 2 * Math.PI); ctx.fill();
+      ctx.fillStyle = colors[i]; ctx.globalAlpha *= .25; ctx.fill(); ctx.globalAlpha = activeRobot === null || activeRobot === i ? 1 : .38;
+      ctx.strokeStyle = colors[i]; ctx.lineWidth = 2; ctx.stroke(); ctx.fillStyle = palette.foreground; ctx.fillText(names[i], x, y); ctx.globalAlpha = 1;
+      if (route && tick < route.length - 1 && a === b) { ctx.fillStyle = colors[i]; ctx.fillRect(x - 3, y + s * .22, 2, 4); ctx.fillRect(x + 1, y + s * .22, 2, 4); }
+    });
+    if (mode === 'solo' && result?.baseCheck) for (const event of result.baseCheck.conflicts) if (event.t === Math.round(time)) {
+      let [x, y] = xy(event.cell); if (event.type === 'edge') { const [bx, by] = xy(event.other); x = (x + bx) / 2; y = (y + by) / 2; }
+      ctx.strokeStyle = palette.danger; ctx.lineWidth = 2.5; const r = s * .43;
+      ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke();
+    }
+    if ($('edit').checked) { canvas.style.cursor = 'crosshair'; } else canvas.style.cursor = '';
+  }
+  function toggleCell(cell) {
+    $('error').hidden = true;
+    if (!Number.isInteger(cell) || cell < 0 || cell >= 160) { $('error').textContent = '请输入 1–160 之间的整数格号。'; $('error').hidden = false; return; }
+    if (data.starts.includes(cell) || data.tasks.includes(cell)) { $('error').textContent = '起点和目标位置不能设为障碍。'; $('error').hidden = false; return; }
+    if (data.grid.walls.has(cell)) data.grid.walls.delete(cell); else data.grid.walls.add(cell);
+    replan();
+  }
+  $('scene').addEventListener('change', () => { kind = $('scene').value; fresh(); });
+  $('count').addEventListener('change', () => { count = Number($('count').value); fresh(); });
+  $('new').addEventListener('click', () => { seed++; fresh(); });
+  $('restore').addEventListener('click', fresh);
+  $('edit').addEventListener('change', () => { stop(); $('editor').hidden = !$('edit').checked; draw(); });
+  $('routes').addEventListener('change', () => { draw(); save(); });
+  $('toggle').addEventListener('click', () => toggleCell(Number($('cell').value) - 1));
+  for (const m of ['coop', 'solo']) $(m).addEventListener('click', () => { stop(); mode = m; time = 0; update(); save(); });
+  $('time').addEventListener('input', () => { stop(); time = Number($('time').value); clock(); draw(); });
+  $('time').addEventListener('change', save);
+  $('speed').addEventListener('change', save);
+  $('play').addEventListener('click', () => {
+    if (playing) { stop(); save(); return; }
+    if (!paths()) return;
+    if (time >= duration()) time = 0;
+    playing = true; lastFrame = 0; $('play').textContent = '暂停'; animationId = requestAnimationFrame(frame);
+  });
+  function frame(now) {
+    if (!playing) return;
+    if (lastFrame) time += Math.min((now - lastFrame) / 1000, .1) * Number($('speed').value) * 2;
+    lastFrame = now;
+    if (time >= duration()) { time = duration(); stop(); $('status').textContent = mode === 'coop' ? '全部到达 · 全程无顶点冲突或对向换位冲突' : '对照播放结束 · 独立最短路未处理机器人之间的避让'; save(); }
+    clock(); draw(); if (playing) animationId = requestAnimationFrame(frame);
+  }
+  canvas.addEventListener('click', event => {
+    const rect = canvas.getBoundingClientRect(), col = Math.floor((event.clientX - rect.left) / rect.width * 16), row = Math.floor((event.clientY - rect.top) / rect.height * 10), cell = row * 16 + col;
+    if ($('edit').checked) { $('cell').value = String(cell + 1); toggleCell(cell); }
+    else { const p = paths(); activeRobot = data.starts.findIndex((s, i) => (p ? E.pos(p[i], Math.floor(time)) : s) === cell); if (activeRobot < 0) activeRobot = null; draw(); }
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+  new ResizeObserver(resize).observe(canvas);
+  new MutationObserver(theme).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
+  window.addEventListener('openai:set_globals', e => { if (e.detail?.globals?.widgetState) restore(e.detail.globals.widgetState); });
+  if (!restore(window.openai?.widgetState)) { data = E.scene(kind, count, seed); replan(false); }
+  theme(); resize();
+})();
+
+</script>
+</main></body></html>

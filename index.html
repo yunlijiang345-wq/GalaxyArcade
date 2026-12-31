@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>群星游戏厅 · GalaxyArcade</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:dark;background:#0b0d16;color:#f4f4fa;font:16px/1.7 system-ui,"Microsoft YaHei",sans-serif}
+body{margin:0;background:radial-gradient(ellipse 85% 45% at 78% 0%,#222946,transparent)}
+main,header,footer{width:min(1160px,90%);margin:auto}
+header,footer,summary,.row{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+header{padding:42px 0 32px}h1,h2,p{margin:0}h1{font-size:clamp(30px,4.3vw,52px);letter-spacing:.04em;line-height:1.4}small{color:#b8bdfd;font-weight:650;letter-spacing:.17em}
+h2{font-size:clamp(20px,2.1vw,25px)}a{color:inherit;text-underline-offset:.25em}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.card,details{border:1px solid #323749;background:#171b29;border-radius:18px;overflow:hidden}
+.card{display:flex;flex-direction:column;text-decoration:none;transition:background .18s,border-color .18s}
+.card:hover,.card:focus-visible{background:#21283b;border-color:#a0b9ff}
+img{display:block;width:100%;height:auto}.card img{aspect-ratio:16/9;object-fit:cover;object-position:50% 45%}
+.info{padding:20px 24px 24px;display:flex;flex-direction:column;flex:auto}
+.info p{margin:10px 0 16px;flex:auto}
+p,footer{color:#b9bfd3}span{color:#a9d9fe;font-size:14px}
+b{font-size:15px;color:#b8edfc;white-space:nowrap}
+details{margin-top:24px}summary{cursor:pointer;padding:20px 24px;list-style:none}summary::-webkit-details-marker{display:none}
+summary b:after{content:"展开截图 ＋"}details[open] summary b:after{content:"收起截图 －"}
+footer{padding:32px 0 50px;font-size:14px}a:focus-visible,summary:focus-visible{outline:3px solid #9af;outline-offset:-4px}
+@media(max-width:850px){nav{grid-template-columns:1fr}header{padding:24px 0}.info,summary{padding:16px}p{font-size:15px}}
+</style></head>
+<body>
+<header><div><small>✦　GALAXY ARCADE</small><h1>群星游戏厅</h1></div><p>四款离线作品　/　一部飞行图记</p></header>
+<main>
+<nav aria-label="选择作品">
+<a class="card" href="games/frostbound/index.html">
+<img width="1280" height="800" src="previews/frostbound.jpg" alt="霜界运行画面">
+<div class="info"><div class="row"><h2>霜界</h2><b>冰原驾驶 ↗</b></div>
+<p>从极光下的营地出发，沿信标开向冰洞。可以自己绕过冰簇，也可以交给自动驾驶，拖动镜头看冰面的倒影。</p><span>WASD 驾驶 · 空格刹车 · F 自动驾驶 · V 切换视角</span></div></a>
+<a class="card" href="games/little-icefield/index.html">
+<img width="1280" height="800" src="previews/little-icefield.jpg" alt="小小冰原运行画面">
+<div class="info"><div class="row"><h2>小小冰原</h2><b>自由建造 ↗</b></div>
+<p>把车停在屋外，给小屋添一件家具，再换个天气看看。冰原和屋内都能布置，移错了物品还可以撤销。</p><span>点击地面或用方向键移动 · H 进出小屋 · B 建造</span></div></a>
+<a class="card" href="games/magic-journey/index.html">
+<img width="1280" height="800" src="previews/magic-journey.jpg" alt="魔法大陆·旅途运行画面">
+<div class="info"><div class="row"><h2>魔法大陆·旅途</h2><b>单人冒险 ↗</b></div>
+<p>挑选第一只伙伴，采集原木搭起营地。带上队伍出门捕捉精灵、完成委托，或在自由建造模式里慢慢搭建自己的世界。</p><span>WASD 移动 · Tab 菜单 · F2 释放鼠标 · L 手动保存</span></div></a>
+<a class="card" href="games/fleet-lab/index.html">
+<img width="1280" height="800" src="previews/fleet-lab.jpg" alt="多机器人调度实验室运行画面">
+<div class="info"><div class="row"><h2>多机器人调度实验室</h2><b>路径规划 ↗</b></div>
+<p>让六台机器人从相反方向穿过一扇门。在同一批任务下切换两种策略，拖动时间轴，看看相遇时谁先等待，哪里会发生冲突。</p><span>选择地图和台数 · 切换调度策略 · 点击「开始运行」</span></div></a>
+</nav>
+<details><summary><h2>烛天行 · 御龙游六境</h2><b></b></summary>
+<img loading="lazy" src="previews/zhutianxing-title.jpg" alt="烛天行题页">
+<div class="info"><p>骑上应龙，从太清仙宗飞往东海龙宫，穿过昆仑的雪峰，再绕回星辰剑宗。六境十八景沿航线相连，飞行途中可以自由环顾、悬停和留影。</p><span>原版实机截图 · 仅供欣赏</span></div>
+<img loading="lazy" src="previews/zhutianxing.jpg" alt="东海龙宫 · 海上仙山"></details>
+</main>
+<footer>Sol 与群星 · Astra　/　自制作品 <a href="ART-RIGHTS.md">美术与版权说明</a></footer>
+</body></html>
